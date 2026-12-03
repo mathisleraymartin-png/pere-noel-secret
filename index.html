@@ -466,7 +466,7 @@ async function playIntro(photos, persist){
   await Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
 
   return new Promise((resolve) => {
-    const STEP = 170, FALL = 780, timers = [];
+    const STEP = 280, FALL = 1000, HOLD = 1100, timers = [];
     let exited = false;
     items.forEach((it) => {
       const from = `translate(${it.x + (Math.random() - 0.5) * 60}px, ${-H * 0.9}px) rotate(${it.r + (Math.random() - 0.5) * 40}deg)`;
@@ -487,13 +487,13 @@ async function playIntro(photos, persist){
         it.landing.cancel();
         const away = `translate(${it.x + (Math.random() - 0.5) * 90}px, ${H * 1.15}px) rotate(${it.r + (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 22)}deg)`;
         it.d.animate([{ transform: now === "none" ? `translate(${it.x}px, ${it.y}px)` : now }, { transform: away }],
-          { duration: fast ? 420 : 720, delay: it.i * (fast ? 8 : 38), easing: "cubic-bezier(.55,0,.9,.45)", fill: "forwards" });
+          { duration: fast ? 450 : 950, delay: it.i * (fast ? 8 : 50), easing: "cubic-bezier(.55,0,.9,.45)", fill: "both" });
       });
-      setTimeout(() => { layer.textContent = ""; layer.style.display = "none"; }, 2000);
-      resolve();
+      setTimeout(() => { layer.textContent = ""; layer.style.display = "none"; }, 2800);
+      setTimeout(resolve, fast ? 120 : 450);
     }
     skip.onclick = () => exit(true);
-    timers.push(setTimeout(() => exit(false), (items.length - 1) * STEP + FALL + 650));
+    timers.push(setTimeout(() => exit(false), (items.length - 1) * STEP + FALL + HOLD));
   });
 }
 
