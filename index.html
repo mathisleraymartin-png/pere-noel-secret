@@ -164,6 +164,7 @@ const RECORDS = {
   "ct": "5j5DqkftE8aND15PNZB3oGiibIwYkcS0hLbkY0/EnI4ZObeYCWZdq5Ed1Wp7EOaQ5rOI63WixtfbzmmLSu/b667WsnzvmlivpIU1ZVSsKXq4EwjyXFoi+L+An9605jdRy2FfpkUvfLZ9FL8BfCQFfcxZgcPBYbk4txA4wPh+0A=="
  }
 };
+const PING_URL = "https://script.google.com/macros/s/AKfycbw8QlKdIMTfoY9nRvUEtZN6NN18HIku1UD5My-iHPxi3bAqlbKUTfg7MBuoD_iihMMB/exec";
 
 const $ = (id) => document.getElementById(id);
 const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -339,6 +340,14 @@ function spin(){
   requestAnimationFrame(step);
 }
 
+/* ---------- Confirmation automatique ---------- */
+let PID = null, pinged = false;
+function sendPing(){
+  if (!PID || pinged || !PING_URL) return;
+  pinged = true;
+  try { fetch(PING_URL, { method: "POST", mode: "no-cors", keepalive: true, body: JSON.stringify({ id: PID }) }).catch(() => {}); } catch (e) {}
+}
+
 /* ---------- Révélation ---------- */
 const timers = [];
 /* Réduit la taille jusqu'à ce que le texte tienne dans l'écran, quelle que soit la police chargée. */
@@ -361,6 +370,7 @@ function startReveal(){
   timers.push(setTimeout(() => { r1.style.setProperty("--d", "2s"); r1.classList.add("go"); }, 900 * t));
   timers.push(setTimeout(() => r2.classList.add("in"), 3300 * t));
   timers.push(setTimeout(() => { r3.style.setProperty("--d", "2.6s"); r3.classList.add("go"); }, 4300 * t));
+  timers.push(setTimeout(sendPing, 7300 * t));
   timers.push(setTimeout(() => again.classList.add("in"), 7600 * t));
 }
 $("again").addEventListener("click", startReveal);
@@ -518,6 +528,7 @@ async function start(){
     if (!token || !window.crypto || !crypto.subtle) throw new Error("no token");
     DATA = await openRecord(token);
     if (!DATA) throw new Error("unknown");
+    PID = hex(await sha("id:" + token)).slice(0, 16);
   } catch (e) {
     show("oops"); return;
   }
