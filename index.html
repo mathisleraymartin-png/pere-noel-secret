@@ -528,7 +528,7 @@ async function start(){
     if (!token || !window.crypto || !crypto.subtle) throw new Error("no token");
     DATA = await openRecord(token);
     if (!DATA) throw new Error("unknown");
-    PID = hex(await sha("id:" + token)).slice(0, 16);
+    PID = hex(await sha("p:" + DATA.me)).slice(0, 16); /* identifiant stable : ne change pas si le tirage est refait */
   } catch (e) {
     show("oops"); return;
   }
