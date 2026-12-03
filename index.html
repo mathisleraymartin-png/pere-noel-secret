@@ -476,13 +476,16 @@ async function playIntro(photos, persist){
   await Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
 
   return new Promise((resolve) => {
-    const STEP = 280, FALL = 1000, HOLD = 1100, timers = [];
+    const STEP = 340, FALL = 1900, HOLD = 1300, timers = [];
     let exited = false;
     items.forEach((it) => {
-      const from = `translate(${it.x + (Math.random() - 0.5) * 60}px, ${-H * 0.9}px) rotate(${it.r + (Math.random() - 0.5) * 40}deg)`;
-      const to = `translate(${it.x}px, ${it.y}px) rotate(${it.r}deg)`;
-      it.landing = it.d.animate([{ transform: from }, { transform: to }],
-        { duration: FALL, delay: it.i * STEP, easing: "cubic-bezier(.2,.85,.3,1.12)", fill: "both" });
+      /* Arrivée « vue de près » : la photo est grande en haut, puis rétrécit en tombant jusqu'à sa taille finale */
+      const sx = it.x + (Math.random() - 0.5) * 60, sr = it.r + (Math.random() - 0.5) * 40;
+      const from = `translate(${sx}px, ${-H * 0.9}px) rotate(${sr}deg) scale(1.9)`;
+      const mid = `translate(${it.x + (sx - it.x) * 0.35}px, ${it.y * 0.55 - H * 0.12}px) rotate(${it.r + (sr - it.r) * 0.4}deg) scale(1.5)`;
+      const to = `translate(${it.x}px, ${it.y}px) rotate(${it.r}deg) scale(1)`;
+      it.landing = it.d.animate([{ transform: from, offset: 0, easing: "cubic-bezier(.3,.6,.4,1)" }, { transform: mid, offset: 0.5, easing: "cubic-bezier(.25,.8,.35,1.08)" }, { transform: to, offset: 1 }],
+        { duration: FALL, delay: it.i * STEP, fill: "both" });
     });
     timers.push(setTimeout(() => skip.classList.add("in"), 350));
 
