@@ -67,6 +67,15 @@ button{font-family:var(--sans);cursor:pointer;border:0}
 #r2.in{opacity:1;transform:none}
 .bottom{display:flex;flex-direction:column;align-items:center;gap:18px;min-height:150px;justify-content:flex-end}
 
+
+/* Intro : polaroids qui tombent */
+#polas{position:fixed;inset:0;overflow:hidden;pointer-events:none;display:none;z-index:2}
+.pola{position:absolute;left:0;top:0;background:#fbf8ef;padding:10px 10px 36px;border-radius:3px;box-shadow:0 16px 34px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.35);will-change:transform}
+.pphoto{display:block;width:100%;object-fit:cover;background:#ddd}
+.screen{z-index:3}
+#skip{position:fixed;bottom:max(22px,3.5vh);left:50%;transform:translateX(-50%);z-index:6;pointer-events:none;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.8);border-bottom-color:rgba(255,255,255,.6)}
+#skip.in{pointer-events:auto}
+
 /* Message d'erreur */
 #oops .script{font-size:54px}
 #oops p{font-size:16px;font-weight:300;max-width:28ch;line-height:1.5}
@@ -85,6 +94,8 @@ button{font-family:var(--sans);cursor:pointer;border:0}
 <div id="bg" aria-hidden="true"></div>
 <div id="shade" aria-hidden="true"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
+<div id="polas" aria-hidden="true"></div>
+<button class="ghost" id="skip" type="button">Passer</button>
 
 <main>
   <section class="screen" id="spinScreen" aria-live="polite">
@@ -395,6 +406,102 @@ $("go").addEventListener("click", spin);
   requestAnimationFrame(frame);
 })();
 
+/* ---------- Intro polaroids ---------- */
+const SEEN_KEY = "ps-intro-vu";
+function seenBefore(){ try { return localStorage.getItem(SEEN_KEY) === "1"; } catch (e) { return false; } }
+function markSeen(){ try { localStorage.setItem(SEEN_KEY, "1"); } catch (e) {} }
+
+/* Photos chiffrées : la clé de chaque personne se trouve dans son lien personnel. */
+async function loadPhotos(token){
+  try {
+    const res = await fetch("photos.json");
+    if (!res.ok) return null;
+    const j = await res.json();
+    const id = hex(await sha("id:" + token)).slice(0, 16);
+    const wk = j.keys && j.keys[id];
+    if (!wk) return null;
+    const unwrap = await crypto.subtle.importKey("raw", await sha("pk:" + token), "AES-GCM", false, ["decrypt"]);
+    const raw = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(wk.iv) }, unwrap, unb64(wk.ct));
+    const K = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const out = [];
+    for (const p of j.photos){
+      const buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(p.iv) }, K, unb64(p.ct));
+      out.push({ url: URL.createObjectURL(new Blob([buf], { type: "image/webp" })), land: p.w > p.h });
+    }
+    return out;
+  } catch (e) { return null; }
+}
+
+/* Démonstration : cadres colorés à la place des vraies photos. */
+function demoPhotos(){
+  const g = [["#a8272d", "#e8806a"], ["#21493a", "#6aa889"], ["#b78a36", "#f3d68e"], ["#7d1d22", "#c9353b"], ["#2f6a54", "#8bc3a6"], ["#c99a4b", "#f7e3b0"]];
+  return Array.from({ length: 12 }, (_, i) => ({ land: i % 3 === 0, bg: `linear-gradient(135deg, ${g[i % 6][0]}, ${g[i % 6][1]})` }));
+}
+
+async function playIntro(photos, persist){
+  const layer = $("polas"), skip = $("skip");
+  layer.textContent = ""; layer.style.display = "block";
+  const W = window.innerWidth, H = window.innerHeight;
+  const base = Math.min(210, Math.max(126, W * 0.4));
+  const order = photos.slice().sort(() => Math.random() - 0.5);
+  const items = [], imgs = [];
+  order.forEach((p, i) => {
+    const pw = p.land ? base * 1.22 : base;
+    const iw = pw - 20, ih = iw * (p.land ? 0.8 : 1.25), ph = ih + 46;
+    const d = document.createElement("div"); d.className = "pola"; d.style.width = pw + "px";
+    let ph_el;
+    if (p.url){ ph_el = new Image(); ph_el.alt = ""; ph_el.src = p.url; imgs.push(ph_el); }
+    else { ph_el = document.createElement("div"); ph_el.style.background = p.bg; }
+    ph_el.className = "pphoto"; ph_el.style.height = ih + "px";
+    d.appendChild(ph_el); layer.appendChild(d);
+    const cx = W / 2 + (Math.random() - 0.5) * W * 0.62;
+    const cy = H * 0.46 + (Math.random() - 0.5) * H * 0.5;
+    items.push({
+      d, i,
+      x: Math.min(Math.max(cx - pw / 2, -pw * 0.12), W - pw * 0.88),
+      y: Math.min(Math.max(cy - ph / 2, H * 0.03), H - ph * 0.92),
+      r: (Math.random() - 0.5) * 28
+    });
+  });
+  await Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
+
+  return new Promise((resolve) => {
+    const STEP = 170, FALL = 780, timers = [];
+    let exited = false;
+    items.forEach((it) => {
+      const from = `translate(${it.x + (Math.random() - 0.5) * 60}px, ${-H * 0.9}px) rotate(${it.r + (Math.random() - 0.5) * 40}deg)`;
+      const to = `translate(${it.x}px, ${it.y}px) rotate(${it.r}deg)`;
+      it.landing = it.d.animate([{ transform: from }, { transform: to }],
+        { duration: FALL, delay: it.i * STEP, easing: "cubic-bezier(.2,.85,.3,1.12)", fill: "both" });
+    });
+    timers.push(setTimeout(() => skip.classList.add("in"), 350));
+
+    function exit(fast){
+      if (exited) return; exited = true;
+      timers.forEach(clearTimeout); skip.classList.remove("in");
+      if (persist) markSeen();
+      items.forEach((it) => {
+        const started = (it.landing.currentTime || 0) >= it.i * STEP;
+        if (!started){ it.landing.cancel(); it.d.style.display = "none"; return; }
+        const now = getComputedStyle(it.d).transform;
+        it.landing.cancel();
+        const away = `translate(${it.x + (Math.random() - 0.5) * 90}px, ${H * 1.15}px) rotate(${it.r + (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 22)}deg)`;
+        it.d.animate([{ transform: now === "none" ? `translate(${it.x}px, ${it.y}px)` : now }, { transform: away }],
+          { duration: fast ? 420 : 720, delay: it.i * (fast ? 8 : 38), easing: "cubic-bezier(.55,0,.9,.45)", fill: "forwards" });
+      });
+      setTimeout(() => { layer.textContent = ""; layer.style.display = "none"; }, 2000);
+      resolve();
+    }
+    skip.onclick = () => exit(true);
+    timers.push(setTimeout(() => exit(false), (items.length - 1) * STEP + FALL + 650));
+  });
+}
+
+async function begin(photos, persist){
+  if (photos && photos.length && !reduce) await playIntro(photos, persist);
+  show("spinScreen");
+}
+
 /* ---------- Démarrage ---------- */
 async function start(){
   const raw = (location.hash || "").replace(/^#/, "").toLowerCase();
@@ -403,7 +510,7 @@ async function start(){
     DATA = { me: "Test", to: "Capucine", wheel: ["Basile", "Capucine", "Octave", "Violette", "Gaspard", "Lison"] };
     $("hello").textContent = "Bonjour Test";
     buildWheel();
-    show("spinScreen");
+    await begin(demoPhotos(), false);
     return;
   }
   const token = raw.replace(/[^0-9a-f]/g, "");
@@ -416,7 +523,11 @@ async function start(){
   }
   $("hello").textContent = "Bonjour " + DATA.me;
   buildWheel();
-  show("spinScreen");
+  let photos = null;
+  if (!reduce && !seenBefore()){
+    photos = await Promise.race([loadPhotos(token), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  }
+  await begin(photos, true);
 }
 window.addEventListener("hashchange", () => location.reload());
 start();
