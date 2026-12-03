@@ -455,6 +455,7 @@ async function playIntro(photos, persist){
   const base = Math.min(210, Math.max(126, W * 0.4));
   const order = photos.slice().sort(() => Math.random() - 0.5);
   const items = [], imgs = [];
+  const slots = Array.from({ length: 15 }, (_, k) => k).sort(() => Math.random() - 0.5);
   order.forEach((p, i) => {
     const pw = p.land ? base * 1.22 : base;
     const iw = pw - 20, ih = iw * (p.land ? 0.8 : 1.25), ph = ih + 46;
@@ -464,8 +465,10 @@ async function playIntro(photos, persist){
     else { ph_el = document.createElement("div"); ph_el.style.background = p.bg; }
     ph_el.className = "pphoto"; ph_el.style.height = ih + "px";
     d.appendChild(ph_el); layer.appendChild(d);
-    const cx = W / 2 + (Math.random() - 0.5) * W * 0.62;
-    const cy = H * 0.46 + (Math.random() - 0.5) * H * 0.5;
+    /* positions réparties sur une grille 3 x 5 (mélangée) pour que les photos se recouvrent moins */
+    const slot = slots[i % slots.length], col = slot % 3, row = Math.floor(slot / 3);
+    const cx = W * (0.2 + 0.3 * col) + (Math.random() - 0.5) * W * 0.07;
+    const cy = H * (0.14 + 0.18 * row) + (Math.random() - 0.5) * H * 0.035;
     items.push({
       d, i,
       x: Math.min(Math.max(cx - pw / 2, -pw * 0.12), W - pw * 0.88),
@@ -476,7 +479,7 @@ async function playIntro(photos, persist){
   await Promise.all(imgs.map((im) => (im.decode ? im.decode().catch(() => {}) : Promise.resolve())));
 
   return new Promise((resolve) => {
-    const STEP = 500, FALL = 1800, HOLD = 1200, timers = [];
+    const STEP = 650, FALL = 1800, HOLD = 1200, timers = [];
     let exited = false;
     items.forEach((it) => {
       /* Arrivée « vue de près » : la photo est grande en haut, puis rétrécit en tombant jusqu'à sa taille finale */
